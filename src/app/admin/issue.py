@@ -2,7 +2,9 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from ajax_select import make_ajax_field
+from django import forms
 from django.contrib import admin
+from django.db import models
 from django.forms import ModelForm
 from django.urls import reverse
 from django.utils.html import format_html
@@ -156,19 +158,28 @@ class IssueInline(admin.TabularInline):
     can_delete = False
     min_num = 0
     extra = 0
-    fields = ("issue", "additional_note")
     show_change_link = True
     can_delete = False
+
+    formfield_overrides = {
+        models.TextField: {"widget": forms.Textarea(attrs={"rows": 4, "cols": 40})},
+    }
 
 
 class PersonIssueInline(IssueInline):
     model = PersonIssue
 
+    fields = ("issue", "additional_note", "resolved", "resolved_note")
+
 
 class LetterIssueInline(IssueInline):
     model = LetterIssue
 
+    fields = ("issue", "return_type", "additional_note", "resolved", "resolved_note")
+
     def formfield_for_choice_field(self, db_field, request, **kwargs):
         if db_field.name == "issue":
             kwargs["choices"] = [("", "-----"), *LetterIssue.IssueTypes.choices]
+        if db_field.name == "return_type":
+            kwargs["choices"] = [("", "-----"), *LetterIssue.ReturnTypes.choices]
         return super().formfield_for_choice_field(db_field, request, **kwargs)

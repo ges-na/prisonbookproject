@@ -4,9 +4,9 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from model_bakery import baker
 
-from app.utils import WorkflowStage
 from src.app.models.person import ELIGIBILITY_INTERVAL_DAYS, Person
 from src.app.models.prison import PersonPrison
+from src.app.utils import WorkflowStage
 from src.auth.models import User
 from src.tests.utils import personissue_formset, prison_formset
 
@@ -45,6 +45,32 @@ class TestPerson(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         assert Person.objects.get(inmate_number="JK3495")
+
+    # TODO: don't understand why this doesn't work
+    # def test_person_add_not_unique(self):
+    #     self.client.post(
+    #         reverse("admin:app_person_add"),
+    #         {
+    #             "inmate_number": "JK3495",
+    #             "last_name": "test_lname2",
+    #             "first_name": "test_fname2",
+    #             "prisons-0-prison": self.prison.id,
+    #         }
+    #         | personissue_formset
+    #         | prison_formset,
+    #     )
+    #     assert Person.objects.get(inmate_number="JK3495")
+    #     self.client.post(
+    #         reverse("admin:app_person_add"),
+    #         {
+    #             "inmate_number": "JK3495",
+    #             "last_name": "test_lname2",
+    #             "first_name": "test_fname2",
+    #             "prisons-0-prison": self.prison.id,
+    #         }
+    #         | personissue_formset
+    #         | prison_formset,
+    #     )
 
     def test_person_change(self):
         response = self.client.post(

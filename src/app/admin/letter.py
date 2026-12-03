@@ -149,11 +149,10 @@ class LetterAdmin(ImportExportModelAdmin, AjaxSelectAdmin):  # type: ignore
                 continue
             else:
                 change.append(letter.id)
-                # TODO: this is only set if workflow advanced via admin action
                 letter.prison_sent_to = letter.person.current_prison
                 letter.save()
         # TODO: make things tz aware
-        # TODO: fulfilled_date is only set if workflow advanced via admin action
+        # TODO: can the change logic be abstracted and shared with save_model?
         queryset.filter(id__in=change).update(
             fulfilled_date=datetime.now(), workflow_stage=WorkflowStage.FULFILLED
         )
@@ -183,6 +182,7 @@ class LetterAdmin(ImportExportModelAdmin, AjaxSelectAdmin):  # type: ignore
         if letter.person.current_prison.prison_type == Prison.Types.SCI:
             return
         curr_prison = letter.person.current_prison
+        # TODO: wrong
         # this suppresses county/city ID numbers (which may be incorrect)
         # unhandled case: some county prisoners do have correct IDs
         if curr_prison.prison_type in (Prison.Types.COUNTY, Prison.Types.CITY):
@@ -206,20 +206,34 @@ class LetterAdmin(ImportExportModelAdmin, AjaxSelectAdmin):  # type: ignore
         )
 
     def save_model(self, request, obj, form, change):
+        """
+        Sets created_by/modified_by data.
+        On workflow_stage set to STAGE1_COMPLETE, sets prison_requested_from.
+        On workflow_stage change to FULFILLED, sets fulfilled_date and prison_sent_to.
+        """
         if not obj.pk:
             obj.created_by = request.user
+            if obj.workflow_stage == WorkflowStage.STAGE1_COMPLETE:
+                obj.prison_requested_from = obj.person.current_prison
         else:
             obj.modified_by = request.user
             obj.modified_date = datetime.now()
-        # TODO: confirm functionality/edge cases
-        # if person := form.cleaned_data.get("person"):
-        #     if not person.current_prison:
-        #         if (
-        #             "status" in form.changed_data
-        #             and form.changed_data["status"] != WorkflowStage.DISCARDED
-        #         ):
-        #             # TODO: message?
-        #             raise ValidationError(
-        #                 f"Cannot change status of letter {obj.id}; person {person.name_str} does not have a current prison."
-        #             )
+        if "workflow_stage" in form.changed_data:
+            if form.cleaned_data.get("workflow_stage") == WorkflowStage.FULFILLED:
+                person = form.cleaned_data.get("person")
+                if not person.current_prison:
+                    if (
+                        "status" in form.changed_data
+                        and form.changed_data["status"] != WorkflowStage.DISCARDED
+                    ):
+                        self.message_user(
+                            request,
+                            format_html(
+                                "Cannot change status of letter {}; person {} does not have a current prison.",
+                                obj.id,
+                                person.name_str,
+                            ),
+                        )
+                obj.prison_sent_to = obj.person.current_prison
+                obj.fulfilled_date = datetime.now()
         super().save_model(request, obj, form, change)
